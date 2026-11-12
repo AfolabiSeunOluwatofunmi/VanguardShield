@@ -4,3 +4,11 @@
 .env.local
 uploads/
 dev.db
+
+backup-before-ecosystem-upgrade/
+
+*.bak
+
+*.backup
+
+*.backup2
