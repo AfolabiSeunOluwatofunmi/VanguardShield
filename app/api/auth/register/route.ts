@@ -1,69 +1,41 @@
 import { NextResponse } from "next/server";
-import { PrismaClient, Prisma } from "@prisma/client";
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import { prisma } from "@/lib/prisma";
+import { hashPassword, signToken, setAuthCookie } from "@/lib/auth";
 
 // ============================================================
-// POST /api/auth/register — VanguardShield Creator Signup
-// Matches login exactly: bcryptjs, { creatorId, email }, 8h
-// Plan: FREE by default — 5GB total, 1GB per file, 2 devices
-// Security: bcrypt 10, email normalized, P2002 race handled,
-// generic errors, never returns passwordHash or apiKey.
-// ESLint clean: zero `any` — strict TypeScript.
+// POST /api/auth/register — VanguardShield Signup
+// Single auth system: User model + lib/auth.ts, same as login.
+// - No role input: everyone starts as BUYER, role never user-controlled
+// - Plan FREE by default, email normalized, P2002 race-safe
+// - Never returns passwordHash
 // ============================================================
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
-const prisma = globalForPrisma.prisma ?? new PrismaClient({ log: ["error"] });
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
-
-type TokenPayload = { creatorId: string; email: string };
-
-type RegisterBody = {
-  name?: unknown;
-  email?: unknown;
-  password?: unknown;
-};
-
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function asString(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function isPrismaUniqueError(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2002"
-  );
-}
-
 export async function POST(request: Request) {
-  const JWT_SECRET = process.env.JWT_SECRET;
-  if (!JWT_SECRET) {
-    console.error("[register] JWT_SECRET missing in .env");
-    return NextResponse.json(
-      { status: "error", error: "Server misconfigured." },
-      { status: 500 }
-    );
-  }
-
   try {
-    const rawBody: unknown = await request.json().catch(() => null);
-    const body: RegisterBody =
-      typeof rawBody === "object" && rawBody !== null
-        ? (rawBody as RegisterBody)
+    const raw: unknown = await request.json().catch(() => null);
+    const body =
+      typeof raw === "object" && raw !== null
+        ? (raw as Record<string, unknown>)
         : {};
 
-    const name = asString(body.name).trim().replace(/\s+/g, " ");
-    const email = asString(body.email).trim().toLowerCase();
-    const password = asString(body.password);
+    const name =
+      typeof body.name === "string"
+        ? body.name.trim().replace(/\s+/g, " ")
+        : "";
+    const email =
+      typeof body.email === "string"
+        ? body.email.trim().toLowerCase()
+        : "";
+    const password =
+      typeof body.password === "string" ? body.password : "";
 
-    // --- Validation ---
     if (!name || name.length < 2 || name.length > 80) {
       return NextResponse.json(
         { status: "error", error: "Name must be 2-80 characters." },
@@ -83,81 +55,69 @@ export async function POST(request: Request) {
       );
     }
 
-    // --- Duplicate check (fast path) ---
-    const existing = await prisma.creator.findUnique({
+    const existing = await prisma.user.findUnique({
       where: { email },
       select: { id: true },
     });
     if (existing) {
       return NextResponse.json(
-        {
-          status: "error",
-          error: "An account with this email already exists. Please login.",
-        },
+        { status: "error", error: "An account with this email already exists. Please login." },
         { status: 409 }
       );
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await hashPassword(password);
 
-    // --- Create (race-safe: P2002 handled below) ---
-    let creator;
+    let user;
     try {
-      creator = await prisma.creator.create({
-        data: {
-          name,
-          email,
-          passwordHash,
-          plan: "FREE",
-          storageUsed: BigInt(0),
-          isActive: true,
-          isVerified: false,
-        },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          plan: true,
-          isVerified: true,
-        },
+      user = await prisma.user.create({
+        data: { name, email, passwordHash, role: "BUYER", plan: "FREE" },
+        select: { id: true, name: true, email: true, role: true, plan: true },
       });
-    } catch (error: unknown) {
-      if (isPrismaUniqueError(error)) {
+    } catch (e: unknown) {
+      // Race: two requests at same time — treat as duplicate
+      if (
+        typeof e === "object" &&
+        e !== null &&
+        "code" in e &&
+        (e as { code: string }).code === "P2002"
+      ) {
         return NextResponse.json(
-          {
-            status: "error",
-            error: "An account with this email already exists. Please login.",
-          },
+          { status: "error", error: "An account with this email already exists. Please login." },
           { status: 409 }
         );
       }
-      throw error;
+      throw e;
     }
 
-    // --- Token — identical shape to login ---
-    const payload: TokenPayload = {
-      creatorId: creator.id,
-      email: creator.email,
-    };
-    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: "8h" });
+    // Same token shape as login — getCurrentUser() will work
+    const token = signToken({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      plan: user.plan,
+    });
+    setAuthCookie(token);
 
     return NextResponse.json(
       {
         status: "success",
+        ok: true,
         token,
-        creator: {
-          id: creator.id,
-          name: creator.name,
-          email: creator.email,
-          plan: creator.plan,
-          isVerified: creator.isVerified,
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          plan: user.plan,
         },
         message: "Account created. Welcome to VanguardShield.",
       },
       { status: 201 }
     );
-  } catch (error) {
-    console.error("[register] Failed:", error);
+  } catch (e) {
+    console.error("[register] Failed:", e);
     return NextResponse.json(
       { status: "error", error: "Registration failed. Please try again." },
       { status: 500 }
