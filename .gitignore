@@ -27,3 +27,9 @@ backup-*.db
 
 # Logs
 *.log
+
+# Uploads - User files, never push
+uploads/
+VanguardShield-Enterprise/
+backup-before-ecosystem-upgrade/
+
