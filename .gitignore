@@ -1,14 +1,29 @@
-﻿node_modules/
+# Dependencies
+node_modules/
 .next/
+out/
+
+# Database - NEVER PUSH - This is your business data
+*.db
+*.db-journal
+*.db.backup
+prisma/dev.db
+prisma/*.db
+backup-*.db
+
+# Env - NEVER PUSH - Contains secrets
 .env
-.env.local
-uploads/
-dev.db
-
-backup-before-ecosystem-upgrade/
-
-*.bak
-
+.env.*
+!.env.example
 *.backup
+*.sql
 
-*.backup2
+# Fix scripts - Local only
+fix-*.js
+fix-*.sql
+create-product*.js
+list-users.js
+backup-*.db
+
+# Logs
+*.log
