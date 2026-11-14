@@ -8,7 +8,7 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
     const token = cookies().get('token')?.value;
     if (!token) return null;
     const decoded: any = jwt.verify(token, JWT_SECRET);
-    const user = await prisma.user.findUnique({ where: { id: decoded.userId || decoded.id } });
+    const user = await prisma.user.findUnique({ where: { id: decoded.userId || decoded.id }, select: { id: true, name: true, email: true, role: true, plan: true, planExpiresAt: true, isVerified: true, emailVerified: true, isActive: true, avatarUrl: true, bio: true, bankName: true, accountNumber: true, accountName: true, createdAt: true, updatedAt: true } });
     if (!user) return null;
     return { id: user.id, userId: user.id, name: user.name, email: user.email, role: user.role, plan: (user.plan as any) || 'FREE', isVerified: (user as any).isVerified ?? false, emailVerified: (user as any).emailVerified ?? null };
   } catch { return null; }
@@ -31,3 +31,4 @@ export async function requireAdPublisher() {
 export function signToken(userId: string, email: string, plan: string) {
   return jwt.sign({ userId, email, role: plan }, JWT_SECRET, { expiresIn: '7d' });
 }
+
