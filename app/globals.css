@@ -3,25 +3,150 @@
 @tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-obsidian: #08080F;
+  --accent-gold: #FBBF24;
+  --accent-violet: #7C3AED;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    background-color: var(--bg-obsidian);
+    color: #D4D4D8;
+    background-image: 
+      radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.18) 0%, transparent 40%),
+      radial-gradient(circle at 85% 15%, rgba(124, 58, 237, 0.22) 0%, transparent 45%);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+  }
+
+  input, textarea, select {
+    -webkit-user-select: text;
+    -ms-user-select: text;
+    user-select: text;
   }
 }
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-}
+@layer components {
+  /* Cards Spec: rounded-[28px], border-white/10, bg-white/[0.04], backdrop-blur, shadow-2xl */
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 28px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+  }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+  .glass-panel-hover {
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .glass-panel-hover:hover {
+    border-color: rgba(251, 191, 36, 0.35);
+    transform: translateY(-2px);
+    box-shadow: 0 30px 60px -15px rgba(251, 191, 36, 0.15);
+  }
+
+  /* Primary Button Spec: Gradient from-amber-400 to-yellow-500, text black, font-black, rounded-full, shadow-lg shadow-amber-500/25 */
+  .btn-enterprise-primary {
+    background: linear-gradient(135deg, #FBBF24 0%, #EAB308 100%);
+    color: #08080F;
+    font-weight: 900;
+    border-radius: 9999px;
+    box-shadow: 0 10px 25px -5px rgba(251, 191, 36, 0.25);
+    transition: all 0.2s ease;
+  }
+
+  .btn-enterprise-primary:hover {
+    filter: brightness(1.08);
+    box-shadow: 0 15px 30px -5px rgba(251, 191, 36, 0.4);
+    transform: translateY(-1px);
+  }
+
+  /* Secondary Button Spec: border-white/15, bg-white/5, white text, hover bg-white/10 */
+  .btn-enterprise-secondary {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.05);
+    color: #FFFFFF;
+    border-radius: 9999px;
+    font-weight: 700;
+    transition: all 0.2s ease;
+  }
+
+  .btn-enterprise-secondary:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  /* Inputs Spec: rounded-xl, border-white/10, bg-black/40, focus:border-amber-400/50, placeholder text-zinc-500 */
+  .enterprise-input {
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(0, 0, 0, 0.4);
+    color: #FFFFFF;
+    transition: border-color 0.2s ease;
+  }
+
+  .enterprise-input:focus {
+    border-color: rgba(251, 191, 36, 0.5);
+    outline: none;
+  }
+
+  .enterprise-input::placeholder {
+    color: #71717A;
+  }
+
+  /* Badges Spec */
+  .badge-success {
+    background: rgba(52, 211, 153, 0.15);
+    color: #6EE7B7;
+    box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.3);
+    border-radius: 9999px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .badge-warning {
+    background: rgba(251, 191, 36, 0.15);
+    color: #FCD34D;
+    box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.3);
+    border-radius: 9999px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  /* Danger Button Spec */
+  .btn-enterprise-danger {
+    border: 1px solid rgba(248, 113, 113, 0.3);
+    color: #FCA5A5;
+    background: rgba(248, 113, 113, 0.05);
+    border-radius: 9999px;
+    font-weight: 700;
+    transition: all 0.2s ease;
+  }
+
+  .btn-enterprise-danger:hover {
+    background: rgba(248, 113, 113, 0.1);
+  }
+
+  /* Empty State Spec */
+  .empty-state-card {
+    background: rgba(255, 255, 255, 0.02);
+    border: 2px dashed rgba(255, 255, 255, 0.1);
+    border-radius: 28px;
+    padding: 3rem;
+    text-align: center;
+  }
+
+  .tech-grid-bg {
+    background-size: 40px 40px;
+    background-image: 
+      linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
   }
 }

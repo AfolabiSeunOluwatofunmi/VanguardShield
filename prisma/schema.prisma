@@ -1,28 +1,25 @@
 // ============================================================
-// VanguardShield ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Enterprise Schema
+// VanguardShield - Enterprise Schema
 // Database: SQLite (development) / PostgreSQL (production)
 // Prisma: 5.22.0
-// Currency: NGN (Naira) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Int only, never Float
+// Currency: NGN (Naira) - Int only, never Float
 // ------------------------------------------------------------
 // DESIGN DECISIONS:
 //  1. SQLite + Prisma 5 has no native enums. Status / Plan /
-//     Type fields are String + validated in code via
-//     constants in lib/plans.ts and lib/constants.ts.
-//     When migrating to Postgres, swap String -> native enum
-//     without changing application logic.
+//     Type fields are String + validated in code.
 //  2. All timestamps use @default(now()) / @updatedAt so
 //     existing rows survive migrations with no data loss.
 //  3. All money is Int (kobo-safe). Never use Float for
-//     money ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â rounding = lost revenue.
+//     money - rounding = lost revenue.
 //  4. Cascade deletes: deleting a Creator deletes their
 //     Assets, Licenses, Sessions, Transactions, Payouts.
 //     Deleting an Asset revokes all its Licenses.
-//  5. Table names are Prisma defaults (Creator, Asset, etc.).
-//     Do NOT add @@map() on a live database ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â it drops
+//  5. Do NOT add @@map() on a live database - it drops
 //     and recreates tables and deletes data.
-//  6. Uniqueness on (creatorId, platform) is enforced in
-//     application code (upsert), not in DB. This avoids
-//     data-loss warnings on db push with existing data.
+//  6. Two user systems exist by design:
+//     - Creator = Video DRM system (Asset, License)
+//     - User = Marketplace system (Product, Order, Cart)
+//     Both are kept. Do NOT delete either.
 // ============================================================
 
 datasource db {
@@ -35,9 +32,8 @@ generator client {
 }
 
 // ============================================================
-// CREATOR ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Content owner / seller
+// CREATOR - Content owner / seller (Video DRM System)
 // plan: "FREE" | "STARTER" | "PRO" | "STUDIO"
-// See: lib/plans.ts ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â getPlan() is source of truth for limits
 // ============================================================
 
 model Creator {
@@ -54,6 +50,7 @@ model Creator {
 
   // --- Account Security ---
   apiKey     String  @unique @default(uuid())
+  emailVerified DateTime?
   isVerified Boolean @default(false)
   isActive   Boolean @default(true)
 
@@ -65,7 +62,7 @@ model Creator {
 
   // --- Timestamps ---
   createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt DateTime @updatedAt
 
   @@index([plan])
   @@index([isActive])
@@ -73,13 +70,9 @@ model Creator {
 }
 
 // ============================================================
-// ASSET ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Any protected content (Video-first, future-proof)
+// ASSET - Any protected content (Video-first, future-proof)
 // fileType: "VIDEO" | "AUDIO" | "IMAGE" | "DOCUMENT"
 // status: "PROCESSING" | "READY" | "FAILED" | "ARCHIVED"
-// ------------------------------------------------------------
-// Why "Asset" not "Video": One model protects ALL content
-// types. A video, PDF, audio, or image is just an Asset
-// with a different fileType + player.
 // ============================================================
 
 model Asset {
@@ -92,7 +85,7 @@ model Asset {
 
   // --- Storage ---
   // storageUrl: /uploads/processed/{assetId}/playlist.m3u8 (HLS)
-  // Never expose raw .mp4 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â always serve encrypted HLS.
+  // Never expose raw .mp4 - always serve encrypted HLS.
   storageUrl    String
   thumbnailUrl  String?
   durationSec   Int?
@@ -110,7 +103,7 @@ model Asset {
 
   // --- Timestamps ---
   createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt DateTime @updatedAt
 
   @@index([creatorId])
   @@index([status])
@@ -120,12 +113,11 @@ model Asset {
 }
 
 // ============================================================
-// LICENSE ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Buyer's right to view an Asset
+// LICENSE - Buyer's right to view an Asset
 // status: "ACTIVE" | "REVOKED" | "EXPIRED"
-// ------------------------------------------------------------
 // One License = One Buyer + One Asset.
 // accessToken is the secret in the watch URL:
-// /watch/[token] ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â never expose license.id in URL.
+// /watch/[token] - never expose license.id in URL.
 // ============================================================
 
 model License {
@@ -148,7 +140,7 @@ model License {
 
   // --- Timestamps ---
   createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt DateTime @updatedAt
 
   @@index([assetId])
   @@index([buyerEmail])
@@ -157,7 +149,7 @@ model License {
 }
 
 // ============================================================
-// SESSION LOG ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Forensic audit trail / Piracy detection
+// SESSION LOG - Forensic audit trail / Piracy detection
 // One row per device per License.
 // Used to detect: account sharing, IP hopping, mass leaks.
 // ============================================================
@@ -167,7 +159,7 @@ model SessionLog {
   licenseId  String
   ipAddress  String
   userAgent  String
-  deviceHash String // SHA-256(userAgent + screen + timezone) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â see lib/device.ts
+  deviceHash String // SHA-256(userAgent + screen + timezone)
   deviceName String?
   country    String?
 
@@ -183,14 +175,8 @@ model SessionLog {
 }
 
 // ============================================================
-// INTEGRATION ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â External platform connections
+// INTEGRATION - External platform connections
 // platform: "youtube" | "vimeo" | "shopify" | "wordpress"
-// webhookSecret: verify incoming webhooks with HMAC
-// ------------------------------------------------------------
-// NOTE: Duplicate (creatorId, platform) is prevented in
-// code via upsert in app/api/integrations/route.ts.
-// No DB-level @@unique ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â avoids db push warnings on
-// databases that already contain data.
 // ============================================================
 
 model Integration {
@@ -203,18 +189,17 @@ model Integration {
   creator Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt DateTime @updatedAt
 
   @@index([creatorId])
   @@index([platform])
 }
 
 // ============================================================
-// TRANSACTION ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Immutable financial ledger
+// TRANSACTION - Immutable financial ledger
 // Paystack / Flutterwave
 // type: "SUBSCRIPTION" | "PURCHASE" | "PAYOUT" | "COMMISSION"
 // status: "PENDING" | "SUCCESS" | "FAILED" | "REFUNDED"
-// ------------------------------------------------------------
 // NEVER update amountNGN after SUCCESS.
 // Refunds create a NEW Transaction, never mutate old one.
 // commissionNGN = 10% platform fee, creatorShareNGN = 90%
@@ -223,11 +208,11 @@ model Integration {
 model Transaction {
   id        String @id @default(uuid())
   creatorId String
-  reference String @unique // Paystack reference ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â idempotency key
+  reference String @unique // Paystack reference - idempotency key
   type      String
   status    String @default("PENDING")
 
-  // --- Money (NGN, Int only ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â never Float) ---
+  // --- Money (NGN, Int only - never Float) ---
   amountNGN       Int
   commissionNGN   Int @default(0)
   creatorShareNGN Int @default(0)
@@ -235,12 +220,12 @@ model Transaction {
   plan      String?
   assetId   String?
   licenseId String?
-  metadata  String? // JSON string ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â gateway raw response
+  metadata  String? // JSON string - gateway raw response
 
   creator Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt DateTime @updatedAt
 
   @@index([creatorId])
   @@index([status])
@@ -249,9 +234,8 @@ model Transaction {
 }
 
 // ============================================================
-// PAYOUT ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Money out to creator's bank account
+// PAYOUT - Money out to creator's bank account
 // status: "PENDING" | "PROCESSING" | "PAID" | "FAILED"
-// ------------------------------------------------------------
 // Payout is created only when creator balance >= minimum.
 // reference is Paystack transfer reference, unique when set.
 // ============================================================
@@ -269,24 +253,32 @@ model Payout {
   creator Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt DateTime @updatedAt
 
   @@index([creatorId])
   @@index([status])
   @@index([createdAt])
 }
 
-// ============ MARKETPLACE - ADDED STEP 2B - DO NOT EDIT OLD MODELS ABOVE ============
+// ============================================================
+// MARKETPLACE - User System (Login / Register / Products / Orders)
+// plan: "FREE" | "PRO" | "PREMIUM"
+// role: "BUYER" | "ADMIN"
+// ============================================================
 
 model User {
   id            String   @id @default(cuid())
   name          String
   email         String   @unique
   passwordHash  String
+  emailVerified DateTime?
+  isVerified    Boolean   @default(false)
+  isActive      Boolean   @default(true)
   bio           String?
   avatarUrl     String?
   role          String   @default("BUYER")
   plan          String   @default("FREE")
+  planExpiresAt DateTime?
   storageUsed   BigInt   @default(0)
   bankName      String?
   accountNumber String?
@@ -302,6 +294,12 @@ model User {
   ads            Ad[]
   cartItems      CartItem[]
   payoutRequests PayoutRequest[] @relation("UserPayoutRequests")
+  notifications  Notification[]
+  supportTickets SupportTicket[]
+
+  @@index([email])
+  @@index([plan])
+  @@index([role])
 }
 
 model Product {
@@ -332,6 +330,11 @@ model Product {
   wishlists  Wishlist[]
   ads        Ad[]
   cartItems  CartItem[]
+
+  @@index([creatorId])
+  @@index([status])
+  @@index([category])
+  @@index([isFeatured])
 }
 
 model CartItem {
@@ -343,6 +346,7 @@ model CartItem {
   createdAt DateTime @default(now())
 
   @@unique([userId, productId])
+  @@index([userId])
 }
 
 model Order {
@@ -356,6 +360,9 @@ model Order {
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   items       OrderItem[]
+
+  @@index([buyerId])
+  @@index([status])
 }
 
 model OrderItem {
@@ -367,9 +374,14 @@ model OrderItem {
   creatorId       String
   creator         User     @relation("CreatorSales", fields: [creatorId], references: [id])
   priceNGN        Int
-  commissionNGN   Int
-  creatorEarnsNGN Int
+  commissionNGN   Int      @default(0)
+  creatorEarnsNGN Int      @default(0)
+  creatorEarning  Int      @default(0)
   createdAt       DateTime @default(now())
+
+  @@index([orderId])
+  @@index([creatorId])
+  @@index([productId])
 }
 
 model Review {
@@ -383,6 +395,7 @@ model Review {
   createdAt DateTime @default(now())
 
   @@unique([productId, userId])
+  @@index([productId])
 }
 
 model Wishlist {
@@ -394,6 +407,7 @@ model Wishlist {
   createdAt DateTime @default(now())
 
   @@unique([userId, productId])
+  @@index([userId])
 }
 
 model Ad {
@@ -416,9 +430,12 @@ model Ad {
   endsAt         DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+
+  @@index([creatorId])
+  @@index([status])
 }
 
-// PayoutRequest - NEW, linked to User (not old Creator)
+// PayoutRequest - Linked to User (not old Creator)
 model PayoutRequest {
   id            String   @id @default(cuid())
   creatorId     String
@@ -433,4 +450,76 @@ model PayoutRequest {
 
   @@index([creatorId])
   @@index([status])
+}
+
+// ============================================================
+// NOTIFICATION - Bell icon in Navbar
+// type: "ORDER" | "PAYOUT" | "SYSTEM" | "SALE"
+// ============================================================
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("SYSTEM")
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+// ============================================================
+// SUPPORT TICKET - Support AI + Admin
+// status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED"
+// ============================================================
+
+model SupportTicket {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email     String
+  subject   String   @default("Support Request")
+  message   String
+  reply     String?
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([email])
+}
+
+// ============================================================
+// VERIFICATION TOKEN - Email verification
+// type: "EMAIL_VERIFY" | "PASSWORD_RESET"
+// ============================================================
+
+model VerificationToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  type      String   @default("EMAIL_VERIFY")
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([token])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([token])
 }

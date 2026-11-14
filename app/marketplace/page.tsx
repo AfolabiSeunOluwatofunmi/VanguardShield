@@ -1,30 +1,176 @@
-"use client";
-import { useEffect, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
-import Navbar from "@/components/Navbar";
-import ProductCard from "@/components/ProductCard";
-function MarketplaceInner() {
-  const sp = useSearchParams();
-  const [products, setProducts] = useState<any[]>([]);
-  const [q, setQ] = useState("");
-  const [category, setCategory] = useState(sp.get("category") || "ALL");
-  const [sort, setSort] = useState("newest");
+'use client';
+
+import { useState, useEffect } from 'react';
+
+interface Product {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  priceNGN: number;
+  coverImage: string | null;
+  creator: {
+    name: string;
+  };
+}
+
+export default function MarketplacePage() {
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  useEffect(() => { setCategory(sp.get("category") || "ALL"); }, [sp]);
-  useEffect(() => { setLoading(true); fetch(`/api/products?q=${encodeURIComponent(q)}&category=${category}&sort=${sort}`).then((r) => r.json()).then((d) => { setProducts(d.products || []); setLoading(false); }); }, [q, category, sort]);
-  const cats = ["ALL", "EBOOK", "COURSE", "TEMPLATE", "SOFTWARE", "MUSIC", "ART", "OTHER"];
+  const [error, setError] = useState('');
+  const [buyingId, setBuyingId] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
+  const fetchProducts = async () => {
+    try {
+      const res = await fetch('/api/products');
+      const data = await res.json();
+      if (res.ok) {
+        setProducts(data.products || []);
+      } else {
+        setError(data.error || 'Failed to load products');
+      }
+    } catch (err) {
+      setError('Network error while loading marketplace.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBuyNow = async (productId: string) => {
+    setError('');
+    setBuyingId(productId);
+
+    try {
+      const res = await fetch('/api/checkout/initialize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productId }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to initialize checkout');
+      }
+
+      window.location.href = data.authorizationUrl;
+    } catch (err: any) {
+      setError(err.message);
+      setBuyingId('');
+    }
+  };
+
+  const filteredProducts = products.filter(
+    (p) =>
+      p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      p.category.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   return (
-    <div className="min-h-screen bg-black text-white"><Navbar />
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-        <div className="max-w-2xl"><p className="text-xs font-bold uppercase tracking-widest text-yellow-400">Marketplace</p><h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Premium digital products,<br />from independent creators.</h1><p className="mt-3 text-[15px] leading-relaxed text-zinc-400">Ebooks, courses, templates, software and more — curated for quality, delivered instantly after purchase.</p></div>
-        <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-3 backdrop-blur sm:p-4">
-          <div className="flex flex-col gap-3 md:flex-row"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products, creators, topics..." className="flex-1 rounded-xl border border-white/10 bg-black/60 px-4 py-3 text-sm outline-none placeholder:text-zinc-500 focus:border-yellow-500/60" /><select value={sort} onChange={(e) => setSort(e.target.value)} className="rounded-xl border border-white/10 bg-black/60 px-4 py-3 text-sm outline-none"><option value="newest">Sort: Newest</option><option value="popular">Sort: Most Popular</option><option value="price-low">Sort: Price — Low to High</option><option value="price-high">Sort: Price — High to Low</option></select></div>
-          <div className="mt-3 flex flex-wrap gap-2">{cats.map((c) => (<button key={c} onClick={() => setCategory(c)} className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${category === c ? "bg-yellow-500 text-black shadow-[0_4px_16px_rgba(234,179,8,0.35)]" : "border border-white/10 bg-black/40 text-zinc-300 hover:border-yellow-500/40 hover:text-white"}`}>{c === "ALL" ? "All Products" : c}</button>))}</div>
+    <div className="min-h-screen py-14 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto space-y-10">
+        {/* Header & Search Bar */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/[0.08] pb-8">
+          <div className="space-y-2">
+            <span className="text-xs font-mono font-bold uppercase tracking-[0.2em] text-cyan-400">
+              Verified Digital Catalog
+            </span>
+            <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
+              Enterprise Marketplace
+            </h1>
+            <p className="text-sm text-slate-400 max-w-xl">
+              Instant cryptographic delivery. Every asset is protected by VanguardShield DRM and verified creator licensing.
+            </p>
+          </div>
+
+          <div className="w-full md:w-80">
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search assets, categories..."
+              className="w-full px-4 py-3 rounded-2xl bg-[#0D1322] border border-white/10 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none transition"
+            />
+          </div>
         </div>
-        <div className="mt-6 flex items-center justify-between text-sm text-zinc-500"><span>{loading ? "Loading..." : `${products.length} product${products.length === 1 ? "" : "s"} found`}</span><span className="hidden sm:block">Secure checkout • Instant delivery</span></div>
-        {loading ? <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[1,2,3,4,5,6,7,8].map((i) => <div key={i} className="h-[320px] animate-pulse rounded-2xl border border-white/10 bg-zinc-900/60" />)}</div> : products.length === 0 ? <div className="mt-6 rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-12 text-center"><p className="text-lg font-bold">No products found</p><p className="mt-1 text-sm text-zinc-400">Try a different search term or category.</p><button onClick={() => { setQ(""); setCategory("ALL"); }} className="mt-4 rounded-full bg-yellow-500 px-5 py-2 text-sm font-bold text-black">Clear filters</button></div> : <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{products.map((p) => <ProductCard key={p.id} p={p} />)}</div>}
+
+        {error && (
+          <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm max-w-xl mx-auto text-center">
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="text-center py-24 text-slate-400 font-mono text-sm">
+            Decrypting marketplace catalog...
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="glass-panel text-center py-20 rounded-3xl max-w-xl mx-auto p-8 space-y-4">
+            <p className="text-slate-300 font-semibold">No matching digital assets found.</p>
+            <p className="text-xs text-slate-500">Creators can publish new encrypted products from the Creator Vault.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+            {filteredProducts.map((product) => (
+              <div
+                key={product.id}
+                className="glass-panel glass-panel-hover rounded-3xl overflow-hidden flex flex-col justify-between"
+              >
+                <div>
+                  <div className="aspect-video bg-[#080C16] relative overflow-hidden border-b border-white/[0.06]">
+                    {product.coverImage ? (
+                      <img src={product.coverImage} alt={product.title} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-cyan-500/20 via-blue-600/20 to-amber-500/20 text-cyan-300 font-mono font-black text-2xl">
+                        VS // DRM
+                      </div>
+                    )}
+                    <span className="absolute top-3 left-3 bg-[#060911]/85 backdrop-blur-md border border-white/10 text-cyan-300 text-[10px] font-mono font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                      {product.category}
+                    </span>
+                    <span className="absolute bottom-3 right-3 bg-emerald-500/20 backdrop-blur-md border border-emerald-500/30 text-emerald-300 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-md">
+                      DRM PROTECTED
+                    </span>
+                  </div>
+
+                  <div className="p-6 space-y-2.5">
+                    <h3 className="text-lg font-bold text-white leading-snug">{product.title}</h3>
+                    <p className="text-xs font-mono text-slate-400">
+                      Creator: <span className="text-slate-200">{product.creator?.name || 'Verified Publisher'}</span>
+                    </p>
+                    <p className="text-sm text-slate-400 line-clamp-2 pt-1">
+                      {product.description || 'Enterprise digital asset with instant verified access.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-6 pt-4 border-t border-white/[0.06] flex items-center justify-between bg-[#080C16]/40">
+                  <div>
+                    <span className="text-[10px] font-mono text-slate-500 block uppercase tracking-wider">
+                      License Price
+                    </span>
+                    <span className="text-xl font-black text-white font-mono">
+                      NGN {product.priceNGN.toLocaleString()}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => handleBuyNow(product.id)}
+                    disabled={buyingId === product.id}
+                    className="px-5 py-3 rounded-xl btn-enterprise-primary text-xs uppercase tracking-wider disabled:opacity-50"
+                  >
+                    {buyingId === product.id ? 'Initializing...' : 'Buy Now'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
 }
-export default function Marketplace() { return <Suspense><MarketplaceInner /></Suspense>; }

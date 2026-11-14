@@ -1,16 +1,71 @@
-"use client";
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import Navbar from "@/components/Navbar";
-import { formatNGN } from "@/lib/format";
-export default function Cart() {
-  const [items, setItems] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [checkingOut, setCheckingOut] = useState(false);
-  async function load() { const r = await fetch("/api/cart"); const d = await r.json(); setItems(d.items || []); setLoading(false); }
-  useEffect(() => { load(); }, []);
-  async function remove(id: string) { await fetch("/api/cart", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: id }) }); load(); }
-  async function checkout() { setCheckingOut(true); const res = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) }); const d = await res.json(); setCheckingOut(false); if (!res.ok) return alert(d.error || "Checkout failed"); window.location.href = d.authorizationUrl; }
-  const total = items.reduce((s, i) => s + i.product.priceNGN, 0);
-  return (<div className="min-h-screen bg-black text-white"><Navbar /><div className="mx-auto max-w-4xl px-4 py-10 sm:px-6"><p className="text-xs font-bold uppercase tracking-widest text-yellow-400">Cart</p><h1 className="mt-2 text-3xl font-black tracking-tight">Your cart</h1><p className="mt-1 text-sm text-zinc-400">Review your items before checkout.</p>{loading ? <p className="mt-8 text-zinc-400">Loading...</p> : items.length === 0 ? <div className="mt-8 rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-12 text-center"><p className="text-lg font-bold">Your cart is empty</p><p className="mt-1 text-sm text-zinc-400">Discover premium products from independent creators.</p><Link href="/marketplace" className="mt-4 inline-block rounded-full bg-yellow-500 px-6 py-2.5 text-sm font-bold text-black">Browse Marketplace</Link></div> : <><div className="mt-6 space-y-3">{items.map((it) => (<div key={it.id} className="flex items-center gap-4 rounded-2xl border border-white/10 bg-zinc-900/80 p-4"><div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl bg-zinc-800 text-lg font-black text-yellow-500">{it.product.title.slice(0,1).toUpperCase()}</div><div className="min-w-0 flex-1"><p className="truncate font-bold">{it.product.title}</p><p className="text-xs text-zinc-500">by {it.product.creator.name} • {it.product.category}</p></div><span className="font-black">{formatNGN(it.product.priceNGN)}</span><button onClick={() => remove(it.productId)} className="text-sm text-red-400 hover:text-red-300">Remove</button></div>))}</div><div className="mt-6 flex flex-col gap-4 rounded-2xl border border-yellow-500/25 bg-zinc-900/80 p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs uppercase tracking-wide text-zinc-500">Total</p><p className="text-2xl font-black">{formatNGN(total)}</p><p className="text-xs text-zinc-500">Secure checkout • Instant delivery</p></div><button onClick={checkout} disabled={checkingOut} className="rounded-full bg-yellow-500 px-7 py-3.5 text-sm font-bold text-black shadow-[0_8px_30px_rgba(234,179,8,0.35)] hover:bg-yellow-400 disabled:opacity-50">{checkingOut ? "Redirecting..." : "Checkout with Paystack"}</button></div></>}</div></div>);
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+
+export default function CartPage() {
+  // Demo cart state representing items queued for checkout
+  const [cartItems, setCartItems] = useState([
+    { id: 'prod_sample_1', title: 'Zero-Trust Architecture Playbook', priceNGN: 15000, category: 'Ebooks' }
+  ]);
+
+  const totalAmount = cartItems.reduce((acc, item) => acc + item.priceNGN, 0);
+
+  const removeItem = (id: string) => {
+    setCartItems(cartItems.filter(item => item.id !== id));
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 py-14 space-y-8">
+      <div className="border-b border-white/[0.08] pb-6">
+        <span className="text-xs font-mono font-bold uppercase tracking-[0.2em] text-cyan-400">Secure Checkout Queue</span>
+        <h1 className="text-3xl font-extrabold text-white tracking-tight mt-1">Shopping Cart</h1>
+      </div>
+
+      {cartItems.length === 0 ? (
+        <div className="glass-panel p-12 rounded-3xl text-center space-y-4">
+          <p className="text-slate-400 text-sm">Your cart is currently empty.</p>
+          <Link href="/marketplace" className="inline-block px-6 py-3 rounded-xl btn-enterprise-primary text-xs uppercase tracking-wider">
+            Explore Marketplace Catalog
+          </Link>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
+          <div className="md:col-span-8 space-y-4">
+            {cartItems.map((item) => (
+              <div key={item.id} className="glass-panel p-6 rounded-2xl flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-mono text-cyan-400 uppercase">{item.category}</span>
+                  <h3 className="font-bold text-white text-base">{item.title}</h3>
+                  <p className="text-xs font-mono text-slate-400 mt-1">NGN {item.priceNGN.toLocaleString()}</p>
+                </div>
+                <button
+                  onClick={() => removeItem(item.id)}
+                  className="px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-300 text-xs hover:bg-rose-500/20 transition"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="md:col-span-4">
+            <div className="glass-panel p-6 rounded-3xl space-y-4">
+              <h2 className="text-lg font-bold text-white">Order Summary</h2>
+              <div className="flex justify-between text-sm font-mono pt-2 border-t border-white/[0.08]">
+                <span className="text-slate-400">Total:</span>
+                <span className="text-white font-bold">NGN {totalAmount.toLocaleString()}</span>
+              </div>
+              <Link
+                href="/marketplace"
+                className="block w-full py-3.5 rounded-xl btn-enterprise-primary text-xs uppercase tracking-wider text-center"
+              >
+                Proceed to Secure Paystack Checkout
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }

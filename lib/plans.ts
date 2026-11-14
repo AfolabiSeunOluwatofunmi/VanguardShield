@@ -1,21 +1,70 @@
+// lib/plans.ts - SINGLE SOURCE OF TRUTH - Do not change limits anywhere else
 export type PlanName = "FREE" | "PRO" | "PREMIUM";
-export const PLANS: Record<PlanName, { totalStorageBytes: number; maxFileBytes: number; maxDevices: number; priceNGN: number; label: string; canList: boolean; boosted: boolean }> = {
-  FREE: { label: "Free", totalStorageBytes: 5 * 1024 ** 3, maxFileBytes: 1 * 1024 ** 3, maxDevices: 2, priceNGN: 0, canList: false, boosted: false },
-  PRO: { label: "Pro", totalStorageBytes: 500 * 1024 ** 3, maxFileBytes: 5 * 1024 ** 3, maxDevices: 5, priceNGN: 20000, canList: true, boosted: false },
-  PREMIUM: { label: "Premium", totalStorageBytes: 1024 * 1024 ** 3, maxFileBytes: 5 * 1024 ** 3, maxDevices: 10, priceNGN: 35000, canList: true, boosted: true },
-};
-export const COMMISSION = { NGN: 0.10, USD: 0.15 };
-export function getPlan(name?: string | null) {
-  if (name && name in PLANS) return PLANS[name as PlanName];
+
+export const PLANS = {
+  FREE: {
+    name: "FREE",
+    priceNGN: 0,
+    priceLabel: "NGN 0",
+    storageGB: 5,
+    storageBytes: 5 * 1024 * 1024 * 1024,
+    storageLabel: "5 GB Storage",
+    canList: false,
+    canRunAds: false,
+    maxProducts: 0,
+    maxDevices: 1,
+    commissionPercent: 0,
+    features: ["5 GB Storage", "Browse & Buy", "Watch Purchased Videos", "Basic Support"],
+    cta: "Current Plan",
+  },
+  PRO: {
+    name: "PRO",
+    priceNGN: 20000,
+    priceLabel: "NGN 20,000 / month",
+    storageGB: 50,
+    storageBytes: 50 * 1024 * 1024 * 1024,
+    storageLabel: "50 GB Storage",
+    canList: true,
+    canRunAds: true,
+    maxProducts: 100,
+    maxDevices: 2,
+    commissionPercent: 10,
+    features: ["50 GB Storage", "List & Sell Products", "Run Ads", "90% Earnings (10% Fee)", "Payouts from NGN 10,000", "Priority Support"],
+    cta: "Upgrade to Pro",
+  },
+  PREMIUM: {
+    name: "PREMIUM",
+    priceNGN: 35000,
+    priceLabel: "NGN 35,000 / month",
+    storageGB: 1000,
+    storageBytes: 1000 * 1024 * 1024 * 1024,
+    storageLabel: "1 TB (1000 GB) Storage",
+    canList: true,
+    canRunAds: true,
+    maxProducts: 1000,
+    maxDevices: 5,
+    commissionPercent: 10,
+    features: ["1 TB Storage", "List & Sell Products", "Featured Badge + Boosted", "Run Ads + Boosted", "90% Earnings (10% Fee)", "Payouts from NGN 10,000", "24/7 VIP Support"],
+    cta: "Upgrade to Premium",
+  },
+} as const;
+
+export function getPlan(plan: string): (typeof PLANS)[PlanName] {
+  if (plan === "PRO") return PLANS.PRO;
+  if (plan === "PREMIUM") return PLANS.PREMIUM;
   return PLANS.FREE;
 }
-export function formatGB(bytes: number | bigint) {
-  return (Number(bytes) / 1024 ** 3).toFixed(2) + " GB";
+
+export function formatStorage(bytes: number | bigint): string {
+  const b = Number(bytes);
+  if (b >= 1000 * 1024 * 1024 * 1024) return `${(b / (1000 * 1024 * 1024 * 1024)).toFixed(1)} TB`;
+  if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+  return `${b} Bytes`;
 }
-export function formatBytes(bytes: number | bigint) {
-  const n = Number(bytes);
-  if (n === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
-  return (n / 1024 ** i).toFixed(i === 0 ? 0 : 2) + " " + units[i];
+
+export function storagePercentUsed(usedBytes: number | bigint, plan: string): number {
+  const limit = getPlan(plan).storageBytes;
+  if (limit === 0) return 0;
+  return Math.min(100, Math.round((Number(usedBytes) / limit) * 100));
 }

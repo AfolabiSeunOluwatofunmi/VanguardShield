@@ -1,40 +1,65 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { paystackInitialize } from "@/lib/paystack";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Login required" }, { status: 401 });
-    const { productIds } = await req.json().catch(() => ({ productIds: null }));
-    let items: any[] = [];
-    if (productIds?.length) {
-      const products = await prisma.product.findMany({ where: { id: { in: productIds }, status: "PUBLISHED" } });
-      items = products.map((p) => ({ productId: p.id, product: p }));
-    } else {
-      items = await prisma.cartItem.findMany({ where: { userId: user.id }, include: { product: true } });
-    }
-    if (!items.length) return NextResponse.json({ error: "Cart is empty" }, { status: 400 });
-    for (const it of items) {
-      if (it.product.creatorId === user.id) return NextResponse.json({ error: "Cannot buy your own product" }, { status: 400 });
-      const owned = await prisma.orderItem.findFirst({ where: { productId: it.productId, order: { buyerId: user.id, status: "PAID" } } });
-      if (owned) return NextResponse.json({ error: `You already own ${it.product.title}` }, { status: 400 });
-    }
-    const total = items.reduce((s, it) => s + it.product.priceNGN, 0);
-    const reference = `VS-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-    const order = await prisma.order.create({ data: { buyerId: user.id, totalNGN: total, status: "PENDING", paystackRef: reference } });
-    await prisma.orderItem.createMany({
-      data: items.map((it) => ({
-        orderId: order.id,
-        productId: it.productId,
-        creatorId: it.product.creatorId,
-        priceNGN: it.product.priceNGN,
-        commissionNGN: Math.round(it.product.priceNGN * 0.10),
-        creatorEarnsNGN: it.product.priceNGN - Math.round(it.product.priceNGN * 0.10),
-      })),
+
+    const items = await prisma.cartItem.findMany({
+      where: { userId: user.id },
+      include: { product: true },
     });
-    const base = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const init = await paystackInitialize(user.email, total, reference, `${base}/checkout/success?reference=${reference}`);
-    return NextResponse.json({ ok: true, orderId: order.id, authorizationUrl: init.authorization_url, reference });
-  } catch (e: any) { console.error(e); return NextResponse.json({ error: e.message || "Checkout failed" }, { status: 500 }); }
+
+    if (items.length === 0) {
+      return NextResponse.json({ error: "Cart is empty — add a product first. Note: you cannot buy your own product." }, { status: 400 });
+    }
+
+    // Block buying your own products
+    const own = items.find(i => i.product.creatorId === user.id);
+    if (own) {
+      return NextResponse.json({ error: "Cart contains your own product. Remove it and login as a buyer to test." }, { status: 400 });
+    }
+
+    const total = items.reduce((s, i) => s + Number(i.product.priceNGN), 0);
+    if (total <= 0) return NextResponse.json({ error: "Invalid total" }, { status: 400 });
+
+    // If no Paystack key, return clear message instead of silent 400
+    if (!process.env.PAYSTACK_SECRET_KEY) {
+      return NextResponse.json({ error: "Paystack key missing in .env — add PAYSTACK_SECRET_KEY to enable real payment" }, { status: 400 });
+    }
+
+    const order = await prisma.order.create({
+      data: {
+        buyerId: user.id,
+        totalNGN: BigInt(total),
+        status: "PENDING",
+        items: { create: items.map(i => ({ productId: i.productId, priceNGN: BigInt(Number(i.product.priceNGN)) })) },
+      },
+    });
+
+    const init = await fetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: user.email,
+        amount: total * 100,
+        callback_url: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/checkout/success?orderId=${order.id}`,
+        metadata: { orderId: order.id, buyerId: user.id },
+      }),
+    });
+    const pay = await init.json();
+    if (!pay.status) return NextResponse.json({ error: pay.message || "Paystack init failed" }, { status: 400 });
+
+    await prisma.order.update({ where: { id: order.id }, data: { paystackRef: pay.data.reference } });
+
+    // Return BOTH field names so Cart page never fails
+    return NextResponse.json({ ok: true, url: pay.data.authorization_url, authorizationUrl: pay.data.authorization_url, orderId: order.id });
+  } catch (e: any) {
+    return NextResponse.json({ error: e?.message || "Checkout failed" }, { status: 500 });
+  }
 }

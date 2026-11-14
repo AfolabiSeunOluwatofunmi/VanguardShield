@@ -1,37 +1,96 @@
+﻿"use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
-import Navbar from "@/components/Navbar";
-import { formatNGN } from "@/lib/format";
-export const dynamic = "force-dynamic";
-export default async function Dashboard() {
-  const user = await getCurrentUser().catch(() => null);
-  if (!user) redirect("/login");
-  const myProducts = await prisma.product.findMany({ where: { creatorId: user.id }, orderBy: { createdAt: "desc" } });
-  const purchases = await prisma.orderItem.findMany({ where: { order: { buyerId: user.id, status: "PAID" } }, include: { product: true, order: true }, orderBy: { createdAt: "desc" }, take: 10 });
-  const sales = await prisma.orderItem.findMany({ where: { product: { creatorId: user.id }, order: { status: "PAID" } }, include: { product: true, order: true } });
-  const gross = sales.reduce((s, i) => s + i.priceNGN, 0);
-  const earnings = sales.reduce((s, i) => s + i.creatorEarnsNGN, 0);
-  const payouts = await (prisma as any).payoutRequest?.findMany({ where: { creatorId: user.id }, orderBy: { createdAt: "desc" }, take: 5 }).catch(() => []) || [];
-  const paidOut = payouts.filter((p: any) => p.status === "PAID" || p.status === "APPROVED").reduce((s: number, p: any) => s + (p.amountNGN), 0);
-  const balance = Math.max(0, earnings - paidOut);
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { getPlan, formatStorage, storagePercentUsed } from "@/lib/plans";
+
+function DashboardContent() {
+  const sp = useSearchParams();
+  const upgraded = sp.get("upgraded");
+  const [me, setMe] = useState<any>(null);
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/me").then(r => r.json()).then(d => setMe(d.user)).catch(() => {}),
+      fetch("/api/dashboard").then(r => r.json()).then(d => setData(d)).catch(() => {}),
+    ]).finally(() => setLoading(false));
+  }, []);
+
+  if (loading) return <div className="mx-auto max-w-7xl px-4 py-16 text-center text-zinc-400">Loading dashboard...</div>;
+  if (!me) return <div className="mx-auto max-w-md px-4 py-16 text-center"><h1 className="text-2xl font-black text-white">Please login</h1><Link href="/login" className="mt-4 inline-block rounded-full bg-amber-400 px-5 py-2.5 font-black text-black">Login</Link></div>;
+
+  const plan = getPlan(me.plan || "FREE");
+  const isCreator = me.plan === "PRO" || me.plan === "PREMIUM";
+  const products = data?.products || [];
+  const stats = data?.stats || { total: 0, published: 0, totalSales: 0, gross: 0, earnings: 0 };
+  const storageUsed = BigInt(me.storageUsed || 0);
+  const storagePct = storagePercentUsed(storageUsed, me.plan || "FREE");
+  const balance = stats.earnings || 0;
+
+  // ===== BUYER DASHBOARD =====
+  if (!isCreator) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-8">
+        {upgraded && <div className="mb-4 rounded-2xl border border-green-400/30 bg-green-400/10 p-4 text-center font-bold text-green-300">🎉 Upgraded to {me.plan}! You can now sell.</div>}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div><h1 className="text-3xl font-black text-white">Hi, {me.name?.split(" ")[0]} 👋</h1><p className="text-zinc-400">Buyer Dashboard • <span className="font-bold text-amber-300">{me.plan} Plan</span> • {plan.storageLabel}</p></div>
+          <Link href="/marketplace" className="rounded-full bg-white px-4 py-2.5 text-sm font-black text-black">Browse Marketplace</Link>
+        </div>
+
+        <div className="mt-6 rounded-3xl border border-amber-400/30 bg-gradient-to-r from-amber-400/15 to-yellow-500/5 p-6">
+          <h2 className="text-xl font-black text-white">Want to sell your videos, courses, ebooks?</h2>
+          <p className="mt-1 text-sm text-zinc-300">Upgrade to Pro — 50 GB storage, list products, earn 90% of every sale. Premium gives you 1 TB + Featured badge.</p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link href="/pricing" className="rounded-full bg-amber-400 px-5 py-2.5 font-black text-black">Upgrade to Pro — NGN 20,000/mo</Link>
+            <Link href="/pricing" className="rounded-full border border-white/20 px-5 py-2.5 font-bold text-white">See Premium — 1 TB</Link>
+          </div>
+          <p className="mt-2 text-xs text-zinc-400">FREE cannot list products. This is Law #1 — to protect buyers from spam.</p>
+        </div>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-3xl border border-white/10 bg-white/5 p-5"><p className="text-xs font-bold uppercase tracking-widest text-zinc-400">My Orders</p><p className="mt-1 text-2xl font-black text-white">{stats.totalSales} purchases</p><Link href="/orders" className="mt-2 inline-block text-sm font-bold text-amber-300 underline">View My Orders →</Link></div>
+          <div className="rounded-3xl border border-white/10 bg-white/5 p-5"><p className="text-xs font-bold uppercase tracking-widest text-zinc-400">Storage Used</p><p className="mt-1 text-2xl font-black text-white">{formatStorage(storageUsed)} / {plan.storageLabel}</p><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-amber-400" style={{ width: `${storagePct}%` }} /></div><p className="mt-1 text-xs text-zinc-400">{storagePct}% used</p></div>
+          <div className="rounded-3xl border border-white/10 bg-white/5 p-5"><p className="text-xs font-bold uppercase tracking-widest text-zinc-400">Email</p><p className="mt-1 text-sm font-bold text-white">{me.isVerified ? "✅ Verified" : "⚠️ Not Verified"}</p>{!me.isVerified && <button onClick={async () => { const r = await fetch("/api/auth/resend-verification", { method: "POST" }); const d = await r.json(); if (d.verifyUrl) window.location.href = d.verifyUrl; }} className="mt-2 rounded-full bg-amber-400 px-3 py-1.5 text-xs font-black text-black">Verify Now</button>}</div>
+        </div>
+
+        <div className="mt-6 rounded-3xl border border-white/10 bg-white/5 p-6">
+          <h3 className="font-black text-white">My Products (You have not listed yet)</h3>
+          <p className="mt-1 text-sm text-zinc-400">As a FREE buyer, you cannot list. Upgrade to Pro to upload your first product.</p>
+          <Link href="/pricing" className="mt-3 inline-block rounded-full bg-amber-400 px-4 py-2 text-sm font-black text-black">Upgrade to Sell</Link>
+        </div>
+      </div>
+    );
+  }
+
+  // ===== CREATOR DASHBOARD =====
   return (
-    <div className="min-h-screen bg-black text-white"><Navbar />
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-widest text-yellow-400">Dashboard</p><h1 className="mt-1 text-3xl font-black tracking-tight">Welcome back, {user.name.split(" ")[0]}</h1><p className="mt-1 text-sm text-zinc-400">Manage your products, sales and payouts.</p></div><Link href="/dashboard/upload" className="rounded-full bg-yellow-500 px-6 py-3 text-sm font-bold text-black shadow-[0_8px_30px_rgba(234,179,8,0.35)] hover:bg-yellow-400">+ Upload Product</Link></div>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5"><p className="text-xs uppercase tracking-wide text-zinc-500">Available Balance</p><p className="mt-2 text-3xl font-black text-yellow-400">{formatNGN(balance)}</p><p className="mt-1 text-xs text-zinc-500">Min payout {formatNGN(10000)}</p>{balance >= 10000 ? <Link href="/dashboard/payouts" className="mt-3 inline-block rounded-full bg-yellow-500 px-4 py-2 text-xs font-bold text-black">Request Payout</Link> : <p className="mt-3 text-xs text-zinc-500">Reach {formatNGN(10000)} to withdraw</p>}</div>
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5"><p className="text-xs uppercase tracking-wide text-zinc-500">Total Earnings (90%)</p><p className="mt-2 text-3xl font-black">{formatNGN(earnings)}</p><p className="mt-1 text-xs text-zinc-500">{sales.length} sales • Gross {formatNGN(gross)}</p></div>
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5"><p className="text-xs uppercase tracking-wide text-zinc-500">My Products</p><p className="mt-2 text-3xl font-black">{myProducts.length}</p><p className="mt-1 text-xs text-zinc-500">{myProducts.filter((p) => p.status === "PUBLISHED").length} published</p></div>
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5"><p className="text-xs uppercase tracking-wide text-zinc-500">My Purchases</p><p className="mt-2 text-3xl font-black">{purchases.length}</p><p className="mt-1 text-xs text-zinc-500">Products you own</p></div>
-        </div>
-        <div className="mt-8 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5"><div className="flex items-center justify-between"><h2 className="font-bold">My Products</h2><Link href="/dashboard/upload" className="text-sm text-yellow-400 hover:text-yellow-300">+ New</Link></div>{myProducts.length === 0 ? <p className="mt-4 text-sm text-zinc-400">No products yet. Upload your first product to start earning.</p> : <div className="mt-4 space-y-3">{myProducts.slice(0, 5).map((p) => (<div key={p.id} className="flex items-center gap-3 rounded-xl border border-white/5 bg-black/40 p-3"><div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-lg font-black text-yellow-500">{p.title.slice(0, 1).toUpperCase()}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{p.title}</p><p className="text-xs text-zinc-500">{p.category} • {p.salesCount} sold • {formatNGN(p.priceNGN)}</p></div><span className={`rounded-full px-2 py-1 text-[11px] font-bold ${p.status === "PUBLISHED" ? "bg-green-500/15 text-green-400" : "bg-yellow-500/15 text-yellow-400"}`}>{p.status}</span></div>))}</div>}</div>
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5"><h2 className="font-bold">My Purchases</h2>{purchases.length === 0 ? <p className="mt-4 text-sm text-zinc-400">No purchases yet. <Link href="/marketplace" className="text-yellow-400">Browse the marketplace</Link></p> : <div className="mt-4 space-y-3">{purchases.map((it: any) => (<div key={it.id} className="flex items-center gap-3 rounded-xl border border-white/5 bg-black/40 p-3"><div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-lg font-black text-yellow-500">{it.product.title.slice(0, 1).toUpperCase()}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{it.product.title}</p><p className="text-xs text-zinc-500">Purchased {new Date(it.createdAt).toLocaleDateString()}</p></div><a href={it.product.fileUrl || "#"} target="_blank" className="rounded-full border border-white/15 px-3 py-1.5 text-xs font-bold hover:border-yellow-500/50">Download</a></div>))}</div>}</div>
-        </div>
-        <div className="mt-6 rounded-2xl border border-white/10 bg-zinc-900/80 p-5"><div className="flex items-center justify-between"><h2 className="font-bold">Recent Payouts</h2><Link href="/dashboard/payouts" className="text-sm text-yellow-400">View all →</Link></div>{payouts.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No payout requests yet.</p> : <div className="mt-3 space-y-2">{payouts.map((p: any) => (<div key={p.id} className="flex items-center justify-between rounded-xl bg-black/40 px-4 py-3 text-sm"><span>{formatNGN(p.amountNGN)} • {p.bankName || ""} {p.accountNumber || ""}</span><span className="rounded-full bg-white/5 px-2 py-1 text-xs">{p.status}</span></div>))}</div>}</div>
+    <div className="mx-auto max-w-7xl px-4 py-8">
+      {upgraded && <div className="mb-4 rounded-2xl border border-green-400/30 bg-green-400/10 p-4 text-center font-bold text-green-300">🎉 Welcome to {me.plan}! You can now sell and run ads.</div>}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h1 className="text-3xl font-black text-white">Creator Dashboard 🚀</h1><p className="text-zinc-400">Hi, {me.name?.split(" ")[0]} • <span className="font-bold text-amber-300">{me.plan} Plan</span> • {plan.storageLabel} • {me.isVerified ? "✅ Verified" : "⚠️ Not Verified"}</p></div>
+        <div className="flex gap-2"><Link href="/dashboard/products/new" className="rounded-full bg-amber-400 px-4 py-2.5 text-sm font-black text-black">+ New Product</Link><Link href="/dashboard/ads" className="rounded-full border border-white/20 px-4 py-2.5 text-sm font-bold text-white">My Ads</Link></div>
+      </div>
+
+      {!me.isVerified && <div className="mt-4 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-bold text-amber-200">⚠️ Verify your email to publish products and run ads.</p><button onClick={async () => { const r = await fetch("/api/auth/resend-verification", { method: "POST" }); const d = await r.json(); if (d.verifyUrl) window.location.href = d.verifyUrl; }} className="rounded-full bg-amber-400 px-4 py-2 text-sm font-black text-black">Verify Now</button></div>}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-4">
+        <div className="rounded-3xl border border-white/10 bg-white/5 p-5"><p className="text-xs font-bold uppercase tracking-widest text-zinc-400">Available Balance</p><p className="mt-1 text-2xl font-black text-green-400">NGN {balance.toLocaleString()}</p><Link href="/dashboard/payouts" className="mt-1 inline-block text-xs font-bold text-amber-300 underline">Request Payout →</Link></div>
+        <div className="rounded-3xl border border-white/10 bg-white/5 p-5"><p className="text-xs font-bold uppercase tracking-widest text-zinc-400">Total Earnings (90%)</p><p className="mt-1 text-2xl font-black text-white">NGN {balance.toLocaleString()}</p><p className="text-xs text-zinc-400">You keep 90%, we take 10%</p></div>
+        <div className="rounded-3xl border border-white/10 bg-white/5 p-5"><p className="text-xs font-bold uppercase tracking-widest text-zinc-400">Sales</p><p className="mt-1 text-2xl font-black text-white">{stats.totalSales}</p><p className="text-xs text-zinc-400">{stats.published} published / {stats.total} total</p></div>
+        <div className="rounded-3xl border border-white/10 bg-white/5 p-5"><p className="text-xs font-bold uppercase tracking-widest text-zinc-400">Storage</p><p className="mt-1 text-lg font-black text-white">{formatStorage(storageUsed)} / {plan.storageLabel}</p><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-amber-400" style={{ width: `${storagePct}%` }} /></div><p className="text-xs text-zinc-400">{storagePct}% used</p></div>
+      </div>
+
+      <div className="mt-6 rounded-3xl border border-white/10 bg-white/5 p-6">
+        <div className="flex items-center justify-between"><h3 className="font-black text-white">My Products</h3><Link href="/dashboard/products/new" className="text-sm font-bold text-amber-300 underline">+ Add New</Link></div>
+        {products.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No products yet. Upload your first video, course, or ebook.</p> : <div className="mt-4 space-y-3">{products.map((p: any) => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 p-4"><div><p className="font-bold text-white">{p.title}</p><p className="text-xs text-zinc-400">{p.category} • NGN {p.priceNGN?.toLocaleString()} • {p.status} • {p.salesCount} sales</p></div><Link href={`/dashboard/edit/${p.id}`} className="rounded-full border border-white/20 px-3 py-1.5 text-xs font-bold text-white">Edit</Link></div>)}</div>}
       </div>
     </div>
   );
+}
+
+export default function DashboardPage() {
+  return <Suspense><DashboardContent /></Suspense>;
 }

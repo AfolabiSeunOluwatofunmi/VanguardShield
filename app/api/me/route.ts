@@ -1,10 +1,9 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
-
+import { NextResponse } from 'next/server';
+import { getCurrentUser } from '@/lib/auth';
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 export async function GET() {
-  const user = await getCurrentUser().catch(() => null);
-  if (!user) return NextResponse.json({ user: null, cartCount: 0 });
-  const cartCount = await prisma.cartItem.count({ where: { userId: user.id } });
-  return NextResponse.json({ user, cartCount });
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ user: null }, { status: 401 });
+  return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email, plan: user.plan, role: user.role, isVerified: user.isVerified } });
 }
