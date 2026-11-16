@@ -24,3 +24,4 @@ export async function GET() {
     return NextResponse.json({ totalUsers: 0, totalProducts: 0, totalOrders: 0, totalSales: 0, revenue: 0, totalRevenue: 0, pendingPayouts: 0, error: e?.message }, { status: 200 });
   }
 }
+
