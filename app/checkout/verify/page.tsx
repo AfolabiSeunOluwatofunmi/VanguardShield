@@ -1,44 +1,68 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
-export default function CheckoutVerifyPage() {
+type OrderItem = {
+  id: string;
+  product: {
+    title: string;
+    fileUrl?: string | null;
+  };
+};
+
+type OrderData = {
+  reference: string;
+  totalAmount: number;
+  status: string;
+  items?: OrderItem[];
+};
+
+function CheckoutVerifyContent() {
   const searchParams = useSearchParams();
   const reference = searchParams.get('reference');
 
   const [loading, setLoading] = useState(true);
   const [verified, setVerified] = useState(false);
-  const [orderData, setOrderData] = useState<any>(null);
+  const [orderData, setOrderData] = useState<OrderData | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (reference) {
-      verifyPayment(reference);
-    } else {
+    if (!reference) {
       setLoading(false);
       setError('No transaction reference found in callback URL.');
+      return;
     }
-  }, [reference]);
 
-  const verifyPayment = async (ref: string) => {
-    try {
-      const res = await fetch(`/api/checkout/verify?reference=${encodeURIComponent(ref)}`);
-      const data = await res.json();
+    let cancelled = false;
 
-      if (res.ok && data.status === 'success') {
-        setVerified(true);
-        setOrderData(data.order);
-      } else {
-        setError(data.error || 'Payment verification failed.');
+    const verifyPayment = async (ref: string) => {
+      try {
+        const res = await fetch(`/api/checkout/verify?reference=${encodeURIComponent(ref)}`);
+        const data = await res.json();
+
+        if (cancelled) return;
+
+        if (res.ok && data.status === 'success') {
+          setVerified(true);
+          setOrderData(data.order);
+        } else {
+          setError(data.error || 'Payment verification failed.');
+        }
+      } catch {
+        if (!cancelled) setError('An error occurred while confirming transaction status.');
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    } catch (err) {
-      setError('An error occurred while confirming transaction status.');
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+
+    verifyPayment(reference);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reference]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4 font-sans">
@@ -74,7 +98,7 @@ export default function CheckoutVerifyPage() {
 
             <div className="space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 text-left">Unlocked Items</h4>
-              {orderData.items?.map((item: any) => (
+              {orderData.items?.map((item) => (
                 <div key={item.id} className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between">
                   <span className="text-sm font-bold text-gray-900">{item.product.title}</span>
                   {item.product.fileUrl ? (
@@ -100,5 +124,22 @@ export default function CheckoutVerifyPage() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+export default function CheckoutVerifyPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+          <div className="py-12 space-y-4 text-center">
+            <div className="w-12 h-12 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+            <h2 className="text-lg font-bold text-gray-900">Verifying Payment with Paystack...</h2>
+          </div>
+        </div>
+      }
+    >
+      <CheckoutVerifyContent />
+    </Suspense>
   );
 }
