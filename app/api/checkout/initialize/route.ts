@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       where: { id: productId },
     });
 
-    if (!product || !product.isPublished) {
+    if (!product || product.status !== 'PUBLISHED') {
       return NextResponse.json({ error: 'Product is unavailable or unpublished.' }, { status: 404 });
     }
 
