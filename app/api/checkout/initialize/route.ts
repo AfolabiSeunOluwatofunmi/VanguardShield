@@ -38,32 +38,35 @@ export async function POST(request: Request) {
       where: { id: productId },
     });
 
-    if (!product || product.status !== 'PUBLISHED') {
+    if (!product || product.status === 'DRAFT' || product.status === 'ARCHIVED' || product.status === 'UNPUBLISHED') {
       return NextResponse.json({ error: 'Product is unavailable or unpublished.' }, { status: 404 });
     }
 
-    // Generate a unique, collision-resistant transaction reference
     const reference = `VS-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const commissionNGN = Math.round(product.priceNGN * 0.1);
+    const creatorEarnsNGN = product.priceNGN - commissionNGN;
 
-    // Create the PENDING order in Prisma matching your exact schema
     const order = await prisma.order.create({
       data: {
         buyerId: buyer.id,
-        totalAmount: product.priceNGN,
+        totalNGN: product.priceNGN,
         status: 'PENDING',
-        reference,
+        paystackRef: reference,
         items: {
           create: [
             {
               productId: product.id,
-              price: product.priceNGN,
+              creatorId: product.creatorId,
+              priceNGN: product.priceNGN,
+              commissionNGN,
+              creatorEarnsNGN,
+              creatorEarning: creatorEarnsNGN,
             },
           ],
         },
       },
     });
 
-    // Initialize transaction with Paystack (Amount must be in Kobo: NGN * 100)
     const paystackRes = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: {
@@ -73,7 +76,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         email: buyer.email,
         amount: Math.round(product.priceNGN * 100),
-        reference: order.reference,
+        reference: order.paystackRef,
         callback_url: `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/checkout/verify`,
         metadata: {
           orderId: order.id,
@@ -96,7 +99,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       status: 'success',
       authorizationUrl: paystackData.data.authorization_url,
-      reference: order.reference,
+      reference: order.paystackRef,
     });
   } catch (error) {
     return NextResponse.json({ error: 'Internal server error during checkout initialization.' }, { status: 500 });
