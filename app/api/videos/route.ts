@@ -3,14 +3,6 @@ import { PrismaClient } from "@prisma/client";
 import jwt from "jsonwebtoken";
 import { getPlan } from "@/lib/plans";
 
-// ============================================================
-// GET /api/videos — List Creator's Vault
-// Schema CONFIRMED: Creator(name, plan, storageUsed, isActive, isVerified)
-// Asset(description, status, durationSec, fileSizeBytes, priceNGN,
-//       isForSale, isWatermarked, maxDevices, licenses[])
-// SECURITY: NEVER return storageUrl / thumbnailUrl raw path.
-// ============================================================
-
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -85,8 +77,8 @@ export async function GET(request: Request) {
       status: "success",
       assets: safeAssets,
       pagination: { page, limit, totalCount, totalPages: Math.ceil(totalCount / limit), hasNext: skip + assets.length < totalCount },
-      plan: creator.plan, planLabel: plan.label, planExpiresAt: creator.planExpiresAt,
-      maxFileBytes: plan.maxFileBytes, maxDevices: plan.maxDevices,
+      plan: creator.plan, planLabel: plan.name, planExpiresAt: creator.planExpiresAt,
+      maxFileBytes: plan.storageBytes, maxDevices: plan.maxDevices,
       storageUsed, storageTotal, storageRemaining, storagePercent,
       creator: { name: creator.name, email: creator.email, isVerified: creator.isVerified },
     });
