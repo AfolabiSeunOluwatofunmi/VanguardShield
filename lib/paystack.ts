@@ -6,7 +6,7 @@ import crypto from "crypto";
 // Webhook signature verified with constant-time comparison.
 // ============================================================
 
-const SECRET = process.env.PAYSTACK_SECRET_KEY;
+const SECRET: string = process.env.PAYSTACK_SECRET_KEY ?? "";
 
 if (!SECRET) {
   throw new Error(
@@ -69,7 +69,7 @@ export async function paystackVerify(reference: string) {
     throw new Error("Paystack: reference is required");
   }
 
-  const res = await fetch(`${BASE}/transaction/verify/${reference}`, {
+  const res = await fetch(`${BASE}/transaction/verify/${encodeURIComponent(reference)}`, {
     headers: { Authorization: `Bearer ${SECRET}` },
   });
 
