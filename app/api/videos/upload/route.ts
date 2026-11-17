@@ -22,7 +22,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // Vercel / Next.js: allow up to 5GB upload. For production,
 // use S3 presigned URLs — local disk is dev-only.
-export const maxDuration = 900; // 15 min
+export const maxDuration = 300; // 5 min — Vercel Hobby max
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 const prisma = globalForPrisma.prisma ?? new PrismaClient({ log: ["error"] });
