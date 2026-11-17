@@ -36,9 +36,23 @@ export async function POST(req: Request) {
     const order = await prisma.order.create({
       data: {
         buyerId: user.id,
-        totalNGN: BigInt(total),
+        totalNGN: total,
         status: "PENDING",
-        items: { create: items.map(i => ({ productId: i.productId, priceNGN: BigInt(Number(i.product.priceNGN)) })) },
+        items: {
+          create: items.map(i => {
+            const price = Number(i.product.priceNGN);
+            const commissionNGN = Math.round(price * 0.1);
+            const creatorEarnsNGN = price - commissionNGN;
+            return {
+              productId: i.productId,
+              creatorId: i.product.creatorId,
+              priceNGN: price,
+              commissionNGN,
+              creatorEarnsNGN,
+              creatorEarning: creatorEarnsNGN,
+            };
+          }),
+        },
       },
     });
 
