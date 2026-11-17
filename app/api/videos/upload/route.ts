@@ -4,14 +4,13 @@ import jwt from "jsonwebtoken";
 import { randomUUID } from "crypto";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
-import { getPlan, formatGB } from "@/lib/plans";
+import { getPlan, formatStorage } from "@/lib/plans";
 
 // ============================================================
-// POST /api/videos/upload — Creator Upload (LOCKED SPECS)
-// FREE: 5GB total / 1GB per file / 2 devices
-// STARTER: 100GB / 2GB / 3 devices
-// PRO: 500GB / 5GB / 5 devices
-// STUDIO: 1TB / 5GB / 10 devices
+// POST /api/videos/upload — Creator Upload
+// FREE:    5 GB total  / 1 GB per file / 1 device
+// PRO:     50 GB total / 5 GB per file / 2 devices
+// PREMIUM: 1 TB total  / 5 GB per file / 5 devices
 // SECURITY:
 // 1. Server enforces limits — frontend can be bypassed via Postman
 // 2. MP4 magic bytes check — renaming .exe to .mp4 is blocked
@@ -21,7 +20,7 @@ import { getPlan, formatGB } from "@/lib/plans";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Vercel / Next.js: allow up to 5GB upload (PRO/STUDIO). For production,
+// Vercel / Next.js: allow up to 5GB upload. For production,
 // use S3 presigned URLs — local disk is dev-only.
 export const maxDuration = 900; // 15 min
 
@@ -30,6 +29,13 @@ const prisma = globalForPrisma.prisma ?? new PrismaClient({ log: ["error"] });
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
 type JwtPayload = { creatorId: string };
+
+// Per-file upload limit by plan (plans.ts has no per-file limit)
+const MAX_FILE_BYTES: Record<string, number> = {
+  FREE: 1 * 1024 * 1024 * 1024, // 1 GB
+  PRO: 5 * 1024 * 1024 * 1024, // 5 GB
+  PREMIUM: 5 * 1024 * 1024 * 1024, // 5 GB
+};
 
 function isMp4MagicBytes(buf: Buffer): boolean {
   // MP4: bytes 4-7 = "ftyp", bytes 0-3 = size. Check first 12 bytes.
@@ -67,6 +73,7 @@ export async function POST(request: Request) {
 
     const plan = getPlan(creator.plan);
     const storageUsed = Number(creator.storageUsed);
+    const maxFileBytes = MAX_FILE_BYTES[creator.plan] ?? MAX_FILE_BYTES.FREE;
 
     // --- 2. Parse multipart ---
     const form = await request.formData();
@@ -91,17 +98,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "File is empty." }, { status: 400 });
     }
 
-    // --- 4. LOCKED: Per-file limit (server-side, cannot be bypassed) ---
-    if (file.size > plan.maxFileBytes) {
+    // --- 4. Per-file limit (server-side, cannot be bypassed) ---
+    if (file.size > maxFileBytes) {
       return NextResponse.json({
-        error: `File too large. Your ${plan.label} plan allows max ${formatGB(plan.maxFileBytes)} per video. Upgrade to PRO for 5GB per video.`,
+        error: `File too large. Your ${plan.name} plan allows max ${formatStorage(maxFileBytes)} per video.`,
       }, { status: 413 });
     }
 
-    // --- 5. LOCKED: Total storage quota ---
-    if (storageUsed + file.size > plan.totalStorageBytes) {
+    // --- 5. Total storage quota ---
+    if (storageUsed + file.size > plan.storageBytes) {
       return NextResponse.json({
-        error: `Storage full. You have used ${formatGB(storageUsed)} of ${formatGB(plan.totalStorageBytes)}. Upgrade to increase storage.`,
+        error: `Storage full. You have used ${formatStorage(storageUsed)} of ${formatStorage(plan.storageBytes)}. Upgrade to increase storage.`,
       }, { status: 413 });
     }
 
@@ -155,7 +162,7 @@ export async function POST(request: Request) {
       asset: { ...asset, fileSizeBytes: Number(asset.fileSizeBytes) },
       plan: creator.plan,
       storageUsed: storageUsed + file.size,
-      storageTotal: plan.totalStorageBytes,
+      storageTotal: plan.storageBytes,
       message: "Upload successful. Video is being protected...",
     }, { status: 201 });
   } catch (error) {
