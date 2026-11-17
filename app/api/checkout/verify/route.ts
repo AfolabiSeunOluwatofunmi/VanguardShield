@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     }
 
     const existingOrder = await prisma.order.findUnique({
-      where: { reference },
+      where: { paystackRef: reference },
       include: {
         items: {
           include: {
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
 
     if (verifyData.status && verifyData.data.status === 'success') {
       // Confirm amount paid matches expected order amount (in Kobo)
-      const expectedKobo = Math.round(existingOrder.totalAmount * 100);
+      const expectedKobo = Math.round(existingOrder.totalNGN * 100);
       if (verifyData.data.amount < expectedKobo) {
         return NextResponse.json({ error: 'Amount mismatch detected. Verification halted.' }, { status: 400 });
       }
