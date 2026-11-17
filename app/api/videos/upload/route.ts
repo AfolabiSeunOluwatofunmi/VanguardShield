@@ -119,7 +119,7 @@ export async function POST(request: Request) {
     }
 
     // --- 7. Clamp maxDevices to plan (frontend can lie) ---
-    let maxDevices = plan.maxDevices;
+    let maxDevices: number = plan.maxDevices;
     if (maxDevicesRaw) {
       const parsed = parseInt(maxDevicesRaw, 10);
       if (!Number.isNaN(parsed)) maxDevices = Math.min(parsed, plan.maxDevices);
