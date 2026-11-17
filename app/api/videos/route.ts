@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import jwt from "jsonwebtoken";
 import { getPlan } from "@/lib/plans";
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
 
     const plan = getPlan(creator.plan);
     const storageUsed = Number(creator.storageUsed);
-    const storageTotal = plan.totalStorageBytes;
+    const storageTotal = plan.storageBytes;
     const storageRemaining = Math.max(0, storageTotal - storageUsed);
     const storagePercent = Math.min(100, Math.round((storageUsed / storageTotal) * 100));
 
