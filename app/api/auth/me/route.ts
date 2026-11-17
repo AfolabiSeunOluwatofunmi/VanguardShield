@@ -3,5 +3,5 @@ import { getCurrentUser } from "@/lib/auth";
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ user: null });
-  return NextResponse.json({ user: { ...user, storageUsed: Number(user.storageUsed) } });
+  return NextResponse.json({ user: { ...user, storageUsed: Number((user as any).storageUsed ?? 0) } });
 }
