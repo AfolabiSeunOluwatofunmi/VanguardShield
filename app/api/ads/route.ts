@@ -12,12 +12,12 @@ export async function POST(request: Request) {
     const { productId, title, budgetNGN, durationDays } = await request.json();
 
     // Law #9: Minimum budget NGN 5,000
-    const budget = parseFloat(budgetNGN);
+    const budget = parseInt(budgetNGN);
     if (!budget || budget < 5000) {
       return NextResponse.json({ error: 'Law #9 Violation: Minimum ad budget is NGN 5,000.' }, { status: 400 });
     }
 
-    const ad = await prisma.adCampaign.create({
+    const ad = await prisma.ad.create({
       data: {
         title,
         budgetNGN: budget,
