@@ -33,3 +33,16 @@ uploads/
 VanguardShield-Enterprise/
 backup-before-ecosystem-upgrade/
 
+
+# Extra protection
+*.bak
+*.bin
+test.mp4
+.trashed-*
+*.tsbuildinfo
+.agents/
+.claude/
+.cursor/
+.devin/
+.env.backup
+.env.before-fix
