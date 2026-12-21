@@ -17,6 +17,7 @@ backup-*.db
 !.env.example
 *.backup
 *.sql
+!prisma/migrations/**/migration.sql
 
 # Fix scripts - Local only
 fix-*.js

@@ -380,3 +380,15 @@ model PasswordResetToken {
   @@index([email])
   @@index([token])
 }
+
+model LoginAttempt {
+  id String @id @default(cuid())
+  keyHash String @unique
+  failedCount Int @default(0)
+  lockedUntil DateTime?
+  lastFailedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([lockedUntil])
+  @@index([lastFailedAt])
+}

@@ -1,37 +1,55 @@
-import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import jwt from 'jsonwebtoken';
-import { cookies } from 'next/headers';
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
 
-const JWT_SECRET = process.env.JWT_SECRET || 'vanguard_super_secure_enterprise_jwt_secret_2026_key!';
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function PATCH(request: Request) {
   try {
-    const cookieStore = cookies();
-    const token = cookieStore.get('token')?.value;
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      return NextResponse.json({ error: "Please sign in to update your profile." }, { status: 401 });
+    }
 
-    const decoded: any = jwt.verify(token, JWT_SECRET);
-    const body = await request.json();
-    const { name, bio, bankName, accountNumber, accountName } = body;
+    const body = await request.json().catch(() => ({}));
+    const clean = (value: unknown, max: number) =>
+      typeof value === "string" ? value.trim().slice(0, max) : undefined;
+
+    const name = clean(body.name, 100);
+    const bio = clean(body.bio, 1000);
+    const bankName = clean(body.bankName, 100);
+    const accountName = clean(body.accountName, 150);
+    const accountNumber =
+      typeof body.accountNumber === "string"
+        ? body.accountNumber.replace(/\D/g, "").slice(0, 20)
+        : undefined;
+
+    if (name !== undefined && name.length < 2) {
+      return NextResponse.json({ error: "Please enter a valid name." }, { status: 400 });
+    }
+    if (accountNumber !== undefined && accountNumber.length > 0 && accountNumber.length < 10) {
+      return NextResponse.json({ error: "Please enter a valid bank account number." }, { status: 400 });
+    }
 
     const updatedUser = await prisma.user.update({
-      where: { id: decoded.userId },
+      where: { id: currentUser.id },
       data: {
-        ...(name && { name }),
+        ...(name !== undefined && { name }),
         ...(bio !== undefined && { bio }),
         ...(bankName !== undefined && { bankName }),
         ...(accountNumber !== undefined && { accountNumber }),
         ...(accountName !== undefined && { accountName }),
       },
+      select: { name: true, bio: true, bankName: true, accountName: true },
     });
 
     return NextResponse.json({
-      status: 'success',
-      message: 'Profile updated successfully.',
-      user: { name: updatedUser.name, bio: updatedUser.bio, bankName: updatedUser.bankName },
+      status: "success",
+      message: "Profile updated successfully.",
+      user: updatedUser,
     });
-  } catch (error) {
-    return NextResponse.json({ error: 'Failed to update profile.' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "We could not update your profile. Please try again." }, { status: 500 });
   }
 }
