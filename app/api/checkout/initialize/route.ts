@@ -22,45 +22,50 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const productId = String(body.productId || "");
-    if (!productId) {
+    const rawIds = Array.isArray(body.productIds) ? body.productIds : [body.productId];
+    const productIds: string[] = Array.from(new Set(rawIds.map((id: unknown) => String(id || "")).filter(Boolean)));
+    if (productIds.length === 0) {
       return NextResponse.json({ error: "Product ID is required." }, { status: 400 });
     }
 
-    const product = await prisma.product.findUnique({ where: { id: productId } });
-    if (!product || product.status !== "PUBLISHED") {
-      return NextResponse.json({ error: "This product is not available for purchase." }, { status: 404 });
+    const products = await prisma.product.findMany({ where: { id: { in: productIds } } });
+    if (products.length !== productIds.length || products.some((product) => product.status !== "PUBLISHED")) {
+      return NextResponse.json({ error: "One or more products are not available for purchase." }, { status: 404 });
     }
 
-    if (product.creatorId === buyer.id) {
+    if (products.some((product) => product.creatorId === buyer.id)) {
       return NextResponse.json({ error: "You cannot purchase your own product." }, { status: 400 });
     }
 
-    const priceNGN = Number(product.priceNGN);
-    if (!Number.isFinite(priceNGN) || priceNGN <= 0) {
-      return NextResponse.json({ error: "This product has an invalid price." }, { status: 400 });
-    }
+    const itemsData = products.map((product) => {
+      const priceNGN = Number(product.priceNGN);
+      if (!Number.isFinite(priceNGN) || priceNGN <= 0) {
+        throw new Error("INVALID_PRICE");
+      }
+      const commissionNGN = Math.round(priceNGN * 0.1);
+      const creatorEarnsNGN = priceNGN - commissionNGN;
+      return {
+        productId: product.id,
+        creatorId: product.creatorId,
+        priceNGN,
+        commissionNGN,
+        creatorEarnsNGN,
+        creatorEarning: creatorEarnsNGN,
+      };
+    });
+    const totalNGN = itemsData.reduce((sum, item) => sum + item.priceNGN, 0);
 
     const reference = `VS-${Date.now()}-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
-    const commissionNGN = Math.round(priceNGN * 0.1);
-    const creatorEarnsNGN = priceNGN - commissionNGN;
 
     const order = await prisma.order.create({
       data: {
         buyerId: buyer.id,
-        totalNGN: priceNGN,
+        totalNGN,
         status: "PENDING",
         currency: "NGN",
         paystackRef: reference,
         items: {
-          create: [{
-            productId: product.id,
-            creatorId: product.creatorId,
-            priceNGN,
-            commissionNGN,
-            creatorEarnsNGN,
-            creatorEarning: creatorEarnsNGN,
-          }],
+          create: itemsData,
         },
       } as any,
     });
@@ -74,14 +79,14 @@ export async function POST(request: Request) {
       },
       body: JSON.stringify({
         email: buyer.email,
-        amount: Math.round(priceNGN * 100),
+        amount: Math.round(totalNGN * 100),
         currency: "NGN",
         reference,
         callback_url: `${base}/checkout/verify`,
         metadata: {
           purpose: "product_purchase",
           orderId: order.id,
-          productId: product.id,
+          productIds: productIds.join(','),
           buyerId: buyer.id,
         },
       }),

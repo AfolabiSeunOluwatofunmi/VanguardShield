@@ -19,6 +19,7 @@ export default function MarketplacePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [buyingId, setBuyingId] = useState('');
+  const [addedId, setAddedId] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
@@ -62,6 +63,22 @@ export default function MarketplacePage() {
     } catch (err: any) {
       setError(err.message);
       setBuyingId('');
+    }
+  };
+
+  const handleAddToCart = (product: Product) => {
+    try {
+      const raw = localStorage.getItem('vanguardshield_cart');
+      const cart = raw ? JSON.parse(raw) : [];
+      const items = Array.isArray(cart) ? cart : [];
+      if (!items.some((item: any) => item.id === product.id)) {
+        items.push({ id: product.id, title: product.title, priceNGN: product.priceNGN, category: product.category });
+        localStorage.setItem('vanguardshield_cart', JSON.stringify(items));
+      }
+      setAddedId(product.id);
+      setTimeout(() => setAddedId(''), 2000);
+    } catch {
+      setError('Could not add this item to your cart.');
     }
   };
 
@@ -158,13 +175,21 @@ export default function MarketplacePage() {
                       NGN {product.priceNGN.toLocaleString()}
                     </span>
                   </div>
-                  <button
-                    onClick={() => handleBuyNow(product.id)}
-                    disabled={buyingId === product.id}
-                    className="px-5 py-3 rounded-xl btn-enterprise-primary text-xs uppercase tracking-wider disabled:opacity-50"
-                  >
-                    {buyingId === product.id ? 'Initializing...' : 'Buy Now'}
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => handleAddToCart(product)}
+                      className="px-4 py-3 rounded-xl border border-cyan-400/40 text-cyan-300 text-xs uppercase tracking-wider hover:bg-cyan-400/10 transition"
+                    >
+                      {addedId === product.id ? 'Added' : 'Add to Cart'}
+                    </button>
+                    <button
+                      onClick={() => handleBuyNow(product.id)}
+                      disabled={buyingId === product.id}
+                      className="px-5 py-3 rounded-xl btn-enterprise-primary text-xs uppercase tracking-wider disabled:opacity-50"
+                    >
+                      {buyingId === product.id ? 'Initializing...' : 'Buy Now'}
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
