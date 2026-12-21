@@ -3,7 +3,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const FALLBACK: [string[], string][] = [
-  [["upgrade","pro","premium","plan","pricing"], "To upgrade: Go to Pricing, choose PRO (NGN 5,000/month, 50GB, sell up to 100 products) or PREMIUM (NGN 15,000/month, 1TB, sell up to 1000 products). Pay with Paystack. Plan activate after payment verification."],
+  [["upgrade","pro","premium","plan","pricing"], "To upgrade: Go to Pricing, choose PRO (NGN 20,000 per month, 50 GB storage, up to 100 products) or PREMIUM (NGN 35,000 per month, 1 TB storage, up to 1,000 products). Payment is processed securely through Paystack, and your plan is activated after payment verification."],
   [["payout","withdraw","bank","earn","commission"], "Payout: Dashboard > Payouts. Minimum NGN 10,000. Add bank account name, number and bank. Request payout, admin approves. You earn 90% of each sale, VanguardShield keeps 10%."],
   [["upload","publish","new product"], "To upload: You must be PRO or PREMIUM and email verified. Dashboard > New Product. Add title, category, price, description, cover and file. Once published, your product will appear in the Marketplace."],
   [["refund","money back","broken","missing file"], "Refund: If file missing or broken, contact support within 24 hours with order details. Refunds are not available where a product has already been successfully downloaded or viewed."],
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       body: JSON.stringify({
         model: "llama-3.1-8b-instant",
         messages: [
-          { role: "system", content: "You are VanguardShield Support AI, available 24/7. VanguardShield is a Nigerian premium digital marketplace. Plans: FREE buyer, PRO NGN 5,000/month 50GB sell 100 products, PREMIUM NGN 15,000/month 1TB sell 1000 products. Creator earns 90%, platform 10%. Payout minimum NGN 10,000 from Dashboard > Payouts. Upload requires PRO/PREMIUM and verified email. Payments via Paystack only. Refund within 24h only if file missing/broken. Purchased products accessed from My Orders after login. Be short, helpful, friendly, simple English. Never ask for password, OTP, card details or secret keys. If unsure, direct user to Dashboard support ticket." },
+          { role: "system", content: "You are VanguardShield Support AI, available 24/7. VanguardShield is a Nigerian premium digital marketplace. Plans: FREE buyer, PRO NGN 20,000 per month with 50 GB storage and up to 100 products, PREMIUM NGN 35,000 per month with 1 TB storage and up to 1,000 products. Creator earns 90%, platform 10%. Payout minimum NGN 10,000 from Dashboard > Payouts. Upload requires PRO/PREMIUM and verified email. Payments via Paystack only. Refund within 24h only if file missing/broken. Purchased products accessed from My Orders after login. Respond in clear, professional English. Be concise, helpful, and courteous. Never ask for password, OTP, card details or secret keys. If unsure, direct user to Dashboard support ticket." },
           ...history,
         ],
         temperature: 0.5, max_tokens: 500,
@@ -50,4 +50,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, reply: getFallback(message), source: "fallback-error" });
   }
 }
+
 
