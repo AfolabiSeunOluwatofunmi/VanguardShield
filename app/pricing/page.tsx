@@ -21,7 +21,7 @@ export default function PricingPage() {
       return;
     }
     if (user.plan === plan) {
-      setMsg(`You are already on ${plan} plan.`);
+      setMsg(`You are already subscribed to the ${plan} plan.`);
       return;
     }
     setLoading(plan);
@@ -33,24 +33,18 @@ export default function PricingPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setMsg(data.error || "Upgrade failed. Try again.");
+        setMsg(data.error || "Your upgrade could not be started. Please try again.");
         setLoading(null);
         return;
       }
-      // DEV MODE: Instant upgrade
-      if (data.devMode) {
-        setMsg(data.message);
-        setTimeout(() => router.push("/dashboard?upgraded=1"), 1000);
-        return;
-      }
-      // REAL MODE: Go to Paystack
+      // Redirect to secure Paystack checkout
       if (data.url) {
         window.location.href = data.url;
         return;
       }
-      setMsg("Upgrade started. Redirecting...");
+      setMsg("Secure checkout could not be opened. Please try again.");
     } catch {
-      setMsg("Network error. Check server is running on localhost:3000 and try again.");
+      setMsg("A network error occurred. Please check your connection and try again.");
     } finally {
       setLoading(null);
     }
