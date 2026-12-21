@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Bell } from "lucide-react";
 
 export default function NotificationsBell() {
   const [notifs, setNotifs] = useState<any[]>([]);
@@ -22,7 +23,7 @@ export default function NotificationsBell() {
         className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-sm font-black text-white hover:bg-white/10"
         aria-label="Notifications"
       >
-        <span className="text-[16px]">Bell</span>
+        <Bell size={18} />
         {notifs.length > 0 && (
           <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-black text-white">
             {notifs.length}
@@ -30,7 +31,7 @@ export default function NotificationsBell() {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 top-12 z-50 w-80 overflow-hidden rounded-3xl border border-white/10 bg-[#12121C] p-0 shadow-2xl shadow-black/60">
+        <div className="absolute right-0 top-12 z-50 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-3xl border border-white/10 bg-[#12121C] p-0 shadow-2xl shadow-black/60">
           <div className="border-b border-white/10 px-5 py-4">
             <p className="font-black text-white">Notifications</p>
             <p className="text-xs text-zinc-400">{loading ? "Loading..." : notifs.length === 0 ? "No new notifications" : `${notifs.length} new`}</p>
