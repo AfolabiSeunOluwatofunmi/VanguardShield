@@ -61,9 +61,9 @@ export async function POST(req: Request) {
       headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         email: user.email,
-        amount: total * 100,
+        amount: Math.round(total * 100), currency: "NGN",
         callback_url: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/checkout/success?orderId=${order.id}`,
-        metadata: { orderId: order.id, buyerId: user.id },
+        metadata: { purpose: "product_purchase", orderId: order.id, buyerId: user.id },
       }),
     });
     const pay = await init.json();
@@ -77,3 +77,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: e?.message || "Checkout failed" }, { status: 500 });
   }
 }
+
